@@ -1,0 +1,11 @@
+git checkout infra/azure-setup
+mkdir -p docs/architecture
+{
+  echo "Region check, $(date -I), by Pavel Shulgat"
+  echo
+  echo "## Regions that offer Flex Consumption"
+  az functionapp list-flexconsumption-locations --query "sort_by(@, &name)[].name" -o tsv
+  echo
+  echo "## Regions allowed by the subscription policy"
+  az policy assignment list --disable-scope-strict-match --query "[].{name:displayName, params:parameters}" -o json
+} > docs/architecture/region-check.txt
