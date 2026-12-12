@@ -1,8 +1,8 @@
 # ADR-0000: Azure region
 
-- Status: proposed (fill in after the day-1 check)
-- Date: YYYY-MM-DD
-- Deciders: team
+- Status: accepted
+- Date: 2026-12-11
+- Deciders: Pavel Shulgat
 
 ## Context
 
@@ -16,19 +16,13 @@ All data and processing stay in the EU. Functions run on the Flex Consumption pl
 
 ## Decision
 
-Run the check below and use the first region in the list above that passes. Write the result here.
+Sweden Central. West Europe offers Flex Consumption, but our Azure for Students subscription refuses resources there (policy RequestDisallowedByAzure: only a fixed list of regions is allowed). Sweden Central is allowed by the policy and offers Flex Consumption.
 
-```bash
-az functionapp list-flexconsumption-locations --query "sort_by(@, &name)[].name" -o tsv
-```
-
-Also confirm in that region: we may create Azure SQL databases and a small VM (quota), and the free-offer SQL region is fixed per subscription by the first free database.
-
-Result: _region = ..., checked on ..., by ..._
+Result: region = swedencentral, checked on 2026-12-11, by Pavel Shulgat.
 
 ## Consequences
 
-If the region is not West Europe, the report says "EU region" and not "NL".
+Data stays in the EU, but not in the Netherlands. The report says "EU region (Sweden Central)" instead of "West Europe". For production, a subscription without this policy can use West Europe.
 
 ## Evidence
 
