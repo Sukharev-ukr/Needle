@@ -7,3 +7,4 @@ local.settings.json
 .azure/
 tests/k6/results/*.json
 .DS_Store
+infra/*.json
