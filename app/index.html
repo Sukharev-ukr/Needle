@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Needle PWA Test</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <h1>Needle PWA Test</h1>
+    <p>Version: <span id="version"></span></p>
+    <p>Running as: <span id="mode"></span></p>
+    <p>Network: <span id="network"></span></p>
+    <button id="save">Save test record</button>
+    <p>Saved records: <span id="count"></span></p>
+    <ul id="list"></ul>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
