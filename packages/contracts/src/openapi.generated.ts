@@ -99,7 +99,7 @@ export interface components {
       app_version: string;
       /**
        * Format: date-time
-       * @description UTC, cut to the hour on the tablet at session end (minutes and seconds are 00).
+       * @description UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.
        */
       session_hour: string;
     };

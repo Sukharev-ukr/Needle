@@ -54,9 +54,9 @@ export const sessionRecordSchema = {
     session_hour: {
       type: "string",
       format: "date-time",
-      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00Z$",
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00(\\.000)?Z$",
       description:
-        "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00).",
+        "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.",
     },
   },
   $defs: {
@@ -236,9 +236,9 @@ export const enrollRequestSchema = {
         session_hour: {
           type: "string",
           format: "date-time",
-          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00Z$",
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00(\\.000)?Z$",
           description:
-            "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00).",
+            "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.",
         },
       },
     },

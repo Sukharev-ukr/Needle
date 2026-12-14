@@ -10,7 +10,7 @@
     "lint:api": "spectral lint --fail-severity warn api/openapi.yaml",
     "lint:api:selftest": "node scripts/check-spectral-rules.mjs",
     "gen": "npm run gen -w @nova/contracts && prettier --write packages/contracts/src",
-    "check:drift": "npm run gen && git diff --exit-code -- packages/contracts/src",
+    "check:drift": "npm run gen && git add -N packages/contracts/src && git diff --exit-code -- packages/contracts/src",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "format": "prettier --write .",

@@ -26,6 +26,12 @@ describe("SessionRecord", () => {
     );
   });
 
+  it("accepts session_hour as produced by Date.toISOString()", () => {
+    const hour = new Date(Date.UTC(2026, 10, 24, 13)).toISOString();
+    expect(hour).toBe("2026-11-24T13:00:00.000Z");
+    expect(validateRecord({ ...example, session_hour: hour })).toBe(true);
+  });
+
   it("accepts a record without the optional rating", () => {
     const { rating: _omit, ...withoutRating } = example;
     expect(validateRecord(withoutRating)).toBe(true);
@@ -48,6 +54,10 @@ describe("SessionRecord", () => {
     ["event_id not a uuid", { event_id: "abc" }],
     ["session_hour with minutes", { session_hour: "2026-11-24T13:05:00Z" }],
     ["session_hour with offset", { session_hour: "2026-11-24T13:00:00+01:00" }],
+    [
+      "session_hour with real milliseconds",
+      { session_hour: "2026-11-24T13:00:00.123Z" },
+    ],
     ["duration_s too high", { duration_s: 1801 }],
     ["duration_s negative", { duration_s: -1 }],
     ["rating 0", { rating: 0 }],
