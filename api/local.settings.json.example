@@ -1,0 +1,25 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+
+    "RecordsStorage": "UseDevelopmentStorage=true",
+    "RECORDS_QUEUE_NAME": "records",
+
+    "SQL_SERVER": "localhost,1433",
+    "SQL_DATABASE": "nova",
+    "SQL_AUTH": "sql-password",
+    "SQL_USER": "nova_app",
+    "SQL_PASSWORD": "Local-App-Only-1",
+    "TENANCY": "shared",
+
+    "JWT_ISSUER": "https://nova.local",
+    "JWT_AUDIENCE": "nova-ingest",
+    "KEY_VAULT_URI": "",
+    "JWT_KEY_NAME": "token-signing"
+  },
+  "Host": {
+    "CORS": "http://localhost:5173"
+  }
+}
