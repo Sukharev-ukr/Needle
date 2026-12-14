@@ -15,17 +15,18 @@ Research question: how can NOVA be built as a scalable and secure cloud solution
 
 ## Structure
 
-| Folder               | Purpose                                                                  |
-| -------------------- | ------------------------------------------------------------------------ |
-| `app/`               | PWA: outbox module, service worker, manifest (Vite)                      |
-| `api/`               | Azure Functions (Ingest, Processor, enrol, retention) and `openapi.yaml` |
-| `infra/`             | Bicep templates; `infra/sql/` holds numbered SQL migrations              |
-| `scripts/`           | onboard-tenant, revoke-device, replay-poison, teardown                   |
-| `tests/k6/`          | Load tests (ramp, reconnect burst)                                       |
-| `tests/e2e/`         | Playwright tests (offline, update, outbox flush)                         |
-| `docs/adr/`          | One architecture decision per file (copy `template.md`)                  |
-| `docs/architecture/` | C4 model (Structurizr) and diagram changelog                             |
-| `.github/workflows/` | CI and deploy pipelines                                                  |
+| Folder                | Purpose                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `app/`                | PWA: outbox module, service worker, manifest (Vite)                                    |
+| `api/`                | Azure Functions (Ingest, Processor, enrol, retention) and `openapi.yaml`               |
+| `packages/contracts/` | Types and JSON Schemas generated from `api/openapi.yaml` (do not edit generated files) |
+| `infra/`              | Bicep templates; `infra/sql/` holds numbered SQL migrations                            |
+| `scripts/`            | onboard-tenant, revoke-device, replay-poison, teardown                                 |
+| `tests/k6/`           | Load tests (ramp, reconnect burst)                                                     |
+| `tests/e2e/`          | Playwright tests (offline, update, outbox flush)                                       |
+| `docs/adr/`           | One architecture decision per file (copy `template.md`)                                |
+| `docs/architecture/`  | C4 model (Structurizr) and diagram changelog                                           |
+| `.github/workflows/`  | CI and deploy pipelines                                                                |
 
 ## Getting started
 
@@ -33,8 +34,10 @@ Requires Node 22 or newer.
 
 ```bash
 npm install
-npm run lint:api   # lint the OpenAPI contract
-npm run mock       # mock API on http://localhost:4010
+npm run lint:api        # Spectral, fails on warnings
+npm run gen             # regenerate packages/contracts from api/openapi.yaml
+npm test                # contract tests (Ajv2020 against the exported schemas)
+npm run mock            # Prism mock on http://localhost:4010
 ```
 
 Try the mock:
@@ -44,9 +47,25 @@ curl -i -X POST http://localhost:4010/api/v1/records \
   -H 'Authorization: Bearer test' \
   -H 'Content-Type: application/json' \
   -d '{"event_id":"3f2b8c1e-5d4a-4b7e-9a10-1c2d3e4f5a6b","age_bracket":"9-12","mode":"blow","completed":true,"duration_s":170,"app_version":"0.1.0","session_hour":"2026-11-24T13:00:00Z"}'
+
+curl -s http://localhost:4010/api/v1/health
+curl -s -X POST http://localhost:4010/api/v1/devices/enroll \
+  -H 'Content-Type: application/json' -d '{"setup_code":"K7QX-M2PA-9VND"}'
 ```
 
-Ask the mock for an error response with the `Prefer` header, for example `-H 'Prefer: code=400'` or `-H 'Prefer: code=401'`.
+Ask the mock for an error response with the `Prefer` header, for example `-H 'Prefer: code=400'` or `-H 'Prefer: code=503'`. Errors are RFC 9457 `application/problem+json`; branch on the `code` member (ADR-0009). Prism returns the contract's static example for each error, not a message about your actual input.
+
+A duplicate `event_id` gets 202, never 409 (ADR-0010).
+
+### Contract workflow
+
+1. Change `api/openapi.yaml`.
+2. `npm run gen` and commit the changes in `packages/contracts/src`. CI fails if they are missing (`npm run check:drift`).
+3. Import types and schemas from `@nova/contracts`:
+
+```ts
+import { sessionRecordSchema, type SessionRecord } from "@nova/contracts";
+```
 
 ## Working agreement
 
