@@ -1,5 +1,83 @@
-extends: ["spectral:oas"]
+# Spectral ruleset for api/openapi.yaml. CI fails on warnings too (--fail-severity warn).
+extends: [["spectral:oas", "recommended"]]
+
 rules:
-  # Our API is write-only and has a single tag; keep the lint strict on the rest.
-  operation-description: warn
   info-contact: off
+  operation-description: warn
+  operation-operationId: error
+
+  nova-operation-4xx:
+    description: Every operation documents at least one 4xx response.
+    severity: error
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace].responses"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          # "not every key is a non-4xx" == "at least one key starts with 4"
+          not:
+            propertyNames:
+              not:
+                pattern: "^4"
+
+  nova-operation-security:
+    description: Every operation has a non-empty security requirement, unless it is marked x-public true.
+    severity: error
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          if:
+            required: [x-public]
+            properties:
+              x-public:
+                const: true
+          then:
+            required: [security]
+            properties:
+              security:
+                type: array
+                maxItems: 0
+          else:
+            required: [security]
+            properties:
+              security:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  minProperties: 1
+
+  nova-error-problem-json:
+    description: 4xx and 5xx responses use only application/problem+json (RFC 9457), with a code member.
+    severity: error
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace].responses[?(@property.match(/^[45]/))]"
+    then:
+      field: content
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: ["application/problem+json"]
+          additionalProperties: false
+          properties:
+            application/problem+json:
+              type: object
+              required: [schema]
+              properties:
+                schema:
+                  # the resolved Problem schema, possibly wrapped in allOf
+                  anyOf:
+                    - required: [properties]
+                      properties:
+                        properties:
+                          required: [code]
+                    - required: [allOf]
+                      properties:
+                        allOf:
+                          contains:
+                            required: [properties]
+                            properties:
+                              properties:
+                                required: [code]

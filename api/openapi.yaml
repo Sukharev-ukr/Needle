@@ -1,12 +1,17 @@
 openapi: 3.1.0
 info:
   title: NOVA ingest API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Write-only API. The tablet sends one anonymous session record per session.
+    Write-only API. The tablet sends one session record per session.
     There is no endpoint that reads records and none that accepts media.
-    The client (tenant) ID is read from the token, never from the body.
-    The data has no direct identifiers (not "anonymous").
+    The tenant (client organisation) is read from the verified token, never from the body.
+    The data has no direct identifiers (we do not call it "anonymous").
+
+    Errors use RFC 9457 `application/problem+json` (ADR-0009). The tablet branches on
+    the stable `code` member, never on `title` or `detail`.
+
+    Operations without authentication are marked `x-public: true` and must explain why.
 servers:
   - url: http://localhost:4010
     description: Prism mock
@@ -14,15 +19,49 @@ servers:
     description: Functions Core Tools (local)
 tags:
   - name: records
+  - name: devices
+  - name: ops
 paths:
+  /api/v1/health:
+    get:
+      tags: [ops]
+      operationId: getHealth
+      summary: Liveness check
+      description: |
+        Returns 200 while the Function App can serve requests. It does not touch the
+        database, so it never wakes a paused serverless database.
+      x-public: true
+      security: []
+      responses:
+        "200":
+          description: The API is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+                version: 0.2.0
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
   /api/v1/records:
     post:
       tags: [records]
       operationId: postRecord
       summary: Submit one session record
       description: |
-        Returns 202 only after the record is in the queue. The tablet deletes its
-        copy only after a 202. Sending the same event_id again is safe.
+        Requires a token with scope `records:write`.
+
+        Returns 202 only after the record is in the queue. The tablet deletes its copy
+        only after a 202.
+
+        Idempotent on `event_id` (ADR-0003, ADR-0010): sending the same `event_id` again
+        also returns 202. The database stores it once (unique key on tenant and
+        `event_id`). This API never returns 409, because Ingest does not read the
+        database and cannot see duplicates while the request is open.
       security:
         - bearerAuth: []
       requestBody:
@@ -45,39 +84,260 @@ paths:
                   session_hour: "2026-11-24T13:00:00Z"
       responses:
         "202":
-          description: Accepted. The record is in the queue.
+          description: Accepted. The record is in the queue (or was already received).
         "400":
-          description: Invalid body. Do not retry; the tablet moves the record to its rejected store.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              example:
-                error: invalid_body
-                detail: duration_s must be between 0 and 1800
+          $ref: "#/components/responses/InvalidBody"
         "401":
-          description: Missing, invalid or revoked token. The tablet stops sending and asks for enrolment.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              example:
-                error: invalid_token
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "413":
-          description: Body larger than 4 KB.
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/devices/enroll:
+    post:
+      tags: [devices]
+      operationId: enrollDevice
+      summary: Exchange a one-time setup code for a device token
+      description: |
+        Implemented in phase 6 (per-tablet tokens); the mock serves it now.
+
+        An admin creates a short-lived, single-use setup code and shows it as a QR code.
+        The tablet sends the code here and receives a device token (`sub` = device ID,
+        `tid` = tenant). The setup code is the credential, so the operation has no bearer
+        token. A used, expired or unknown code always gets the same 400 with code
+        `invalid_setup_code` (like OAuth 2.0 `invalid_grant`, RFC 6749 section 5.2), so the
+        response does not reveal which codes exist. 401 is not used here because no
+        HTTP authentication scheme applies.
+      x-public: true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnrollRequest"
+            example:
+              setup_code: K7QX-M2PA-9VND
+      responses:
+        "200":
+          description: Enrolled. Store the token; it is shown once.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/EnrollResponse"
               example:
-                error: body_too_large
+                access_token: eyJhbGciOiJFUzI1NiIsImtpZCI6IjEifQ.eyJzdWIiOiJkZXYifQ.c2ln
+                token_type: Bearer
+                expires_in: 31536000
+        "400":
+          $ref: "#/components/responses/InvalidBodyOrSetupCode"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Signed client token. The client ID (tid) is read from the token.
+      description: |
+        ES256-signed JWT (ADR-0012). Claims: `iss`, `aud`, `sub` (tenant in phase 1, device in
+        phase 6), `tid` (tenant), `scope`, `exp`, `jti`. The tenant is read from `tid`.
+
+  headers:
+    RetryAfter:
+      description: Seconds to wait before the next attempt.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    InvalidBody:
+      description: Invalid body. Do not retry; the tablet moves the record to its rejected store.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 400
+                  code:
+                    enum:
+                      - invalid_body
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            code: invalid_body
+            detail: The body does not match the schema.
+            errors:
+              - pointer: /duration_s
+                message: must be <= 1800
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token. The tablet stops sending and asks for enrolment.
+      headers:
+        WWW-Authenticate:
+          description: Bearer challenge (RFC 6750). Always sent with a 401 (RFC 9110).
+          required: true
+          schema:
+            type: string
+          example: Bearer error="invalid_token"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 401
+                  code:
+                    enum:
+                      - invalid_token
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            code: invalid_token
+    Forbidden:
+      description: Valid token without the required scope.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 403
+                  code:
+                    enum:
+                      - insufficient_scope
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            code: insufficient_scope
+    InvalidBodyOrSetupCode:
+      description: |
+        Invalid body (`invalid_body`), or an unknown, used or expired setup code
+        (`invalid_setup_code`, same answer for all three).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 400
+                  code:
+                    enum:
+                      - invalid_body
+                      - invalid_setup_code
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            code: invalid_setup_code
+    PayloadTooLarge:
+      description: Body larger than 4 KB.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 413
+                  code:
+                    enum:
+                      - body_too_large
+          example:
+            type: about:blank
+            title: Content Too Large
+            status: 413
+            code: body_too_large
+    UnsupportedMediaType:
+      description: Content-Type is not application/json.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 415
+                  code:
+                    enum:
+                      - unsupported_media_type
+          example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            code: unsupported_media_type
+    TooManyRequests:
+      description: Too many requests. Retry after the given number of seconds.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 429
+                  code:
+                    enum:
+                      - rate_limited
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            code: rate_limited
+    ServiceUnavailable:
+      description: A dependency (queue, Key Vault) is unavailable. Retry after Retry-After with backoff. For POST /records the tablet keeps the record.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 503
+                  code:
+                    enum:
+                      - unavailable
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: unavailable
+
   schemas:
     SessionRecord:
       type: object
@@ -94,7 +354,7 @@ components:
         event_id:
           type: string
           format: uuid
-          description: Created on the tablet when the record is written to the outbox.
+          description: Created on the tablet when the record is written to the outbox (not when it is sent).
         age_bracket:
           type: string
           enum: ["5-8", "9-12", "13-18"]
@@ -115,16 +375,94 @@ components:
           type: string
           minLength: 1
           maxLength: 16
+          pattern: "^[0-9A-Za-z.+-]+$"
         session_hour:
           type: string
           format: date-time
-          description: Cut to the hour on the tablet at session end (minutes and seconds are 00).
-    Error:
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00(\\.000)?Z$"
+          description: UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.
+
+    EnrollRequest:
       type: object
       additionalProperties: false
-      required: [error]
+      required: [setup_code]
       properties:
-        error:
+        setup_code:
           type: string
+          description: One-time code from the admin's QR code.
+          pattern: "^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$"
+
+    EnrollResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          minLength: 1
+        token_type:
+          type: string
+          const: Bearer
+        expires_in:
+          type: integer
+          minimum: 1
+          description: Lifetime in seconds.
+
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          const: ok
+        version:
+          type: string
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details with NOVA extension members `code` and `errors`.
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
         detail:
           type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          description: Stable machine-readable error code. Clients branch on this.
+          enum:
+            - invalid_body
+            - invalid_token
+            - insufficient_scope
+            - invalid_setup_code
+            - body_too_large
+            - unsupported_media_type
+            - rate_limited
+            - unavailable
+        errors:
+          type: array
+          description: Validation errors (400 only). Never echoes submitted values.
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                description: JSON Pointer (RFC 6901) into the request body.
+              message:
+                type: string
