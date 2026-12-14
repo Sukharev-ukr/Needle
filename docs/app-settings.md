@@ -21,3 +21,7 @@ Proposed names. The Functions code (team) reads these; Bicep (phase 4) sets them
 Database roles (from `infra/sql/0001_shared_schema.sql`): `nova_writer` (Processor), `nova_retention` (Retention, sees all tenants), `nova_admin` (tenant onboarding). In Azure each Function App identity becomes a database user in one of these roles.
 
 The Processor must call `sp_set_session_context N'tenant_id', <tid from the token>` on every connection before inserting; without it, row-level security hides and blocks all rows.
+
+Retention must connect as a different principal from the Processor. `nova_retention` bypasses row-level security, so if one identity held both roles, the Processor could see every tenant. All Functions share one Function App, so in Azure the plan (phase 4) is a second user-assigned managed identity that only the Retention function uses (`ManagedIdentityCredential` with `RETENTION_SQL_CLIENT_ID`). Locally the same split uses two SQL logins.
+
+If you change values in `.env` (port, database, passwords), change the same values in your `api/local.settings.json`.

@@ -1,9 +1,6 @@
 -- 0001: shared database, tenancy model A (ADR-0001), schema from ADR-0007.
--- Runs in every environment. Users and logins are environment-specific and live elsewhere
+-- Runs in every environment, inside one transaction (see scripts/local/migrate.sh). Users and logins are environment-specific and live elsewhere
 -- (local: scripts/local/sql/local-users.sql; Azure: Entra users for managed identities).
-SET XACT_ABORT ON;
-GO
-
 CREATE SCHEMA nova;
 GO
 CREATE SCHEMA security;
@@ -28,7 +25,8 @@ CREATE TABLE nova.session_records (
     app_version   varchar(16)      NOT NULL,
     session_hour  datetime2(0)     NOT NULL
         CONSTRAINT ck_records_session_hour CHECK (DATEPART(MINUTE, session_hour) = 0 AND DATEPART(SECOND, session_hour) = 0),
-    received_hour datetime2(0)     NOT NULL,
+    received_hour datetime2(0)     NOT NULL
+        CONSTRAINT ck_records_received_hour CHECK (DATEPART(MINUTE, received_hour) = 0 AND DATEPART(SECOND, received_hour) = 0),
     -- ADR-0003: a duplicate event_id raises 2627, which the Processor counts as success.
     CONSTRAINT pk_session_records PRIMARY KEY (tenant_id, event_id)
 );
@@ -43,8 +41,8 @@ CREATE ROLE nova_writer;    -- Processor: insert records
 CREATE ROLE nova_retention; -- Retention timer: delete old records across tenants
 CREATE ROLE nova_admin;     -- onboarding script: add tenants
 GO
+-- Insert only: the Processor never reads records (a duplicate shows up as error 2627).
 GRANT INSERT ON nova.session_records TO nova_writer;
-GRANT SELECT ON nova.session_records TO nova_writer;  -- needed for the RLS filter; returns own tenant only
 GRANT SELECT, DELETE ON nova.session_records TO nova_retention;
 GRANT SELECT, INSERT ON nova.tenants TO nova_admin;
 GO

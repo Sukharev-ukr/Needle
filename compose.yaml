@@ -1,10 +1,10 @@
 # Local development stack. Start everything with: npm run local:up
 # Dev-only values come from .env (copied from .env.example). Nothing here is used in Azure.
-name: nova
-
+# Images are pinned by digest (tested 2026-12-14); bump deliberately and rerun npm run local:smoke.
+# The project name defaults to the folder name, so two checkouts do not share volumes.
 services:
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:latest
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
     command: >
       azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0
       --location /data --skipApiVersionCheck
@@ -21,7 +21,7 @@ services:
       retries: 20
 
   azurite-init:
-    image: node:22-alpine
+    image: node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
     depends_on:
       azurite:
         condition: service_healthy
@@ -34,7 +34,7 @@ services:
     restart: "no"
 
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     # The image is amd64 only; Docker Desktop on Apple silicon runs it with Rosetta.
     platform: linux/amd64
     environment:
@@ -57,7 +57,7 @@ services:
       start_period: 20s
 
   sql-init:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     platform: linux/amd64
     depends_on:
       sql:
@@ -67,6 +67,7 @@ services:
       NOVA_DB: ${NOVA_DB:-nova}
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Copy .env.example to .env}
       NOVA_APP_PASSWORD: ${NOVA_APP_PASSWORD:?Copy .env.example to .env}
+      NOVA_RETENTION_PASSWORD: ${NOVA_RETENTION_PASSWORD:?Missing in .env, copy it from .env.example}
     volumes:
       - ./infra/sql:/migrations:ro
       - ./scripts/local/sql:/local-sql:ro
@@ -75,7 +76,7 @@ services:
     restart: "no"
 
   prism:
-    image: stoplight/prism:5
+    image: stoplight/prism:5.15.10@sha256:3f6d29e31bfe0b99587f0f6f79c423858dd6a2ea7e1e4658273ed930a78a9acf
     # --multiprocess=false: the 5.x image crashes in cluster mode (isPrimary undefined).
     command:
       [

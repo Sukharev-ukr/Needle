@@ -63,7 +63,7 @@ Requires Docker with Compose v2.
 
 ```bash
 npm run local:up      # Azurite, SQL Server 2022, Prism; creates queues, applies infra/sql, seeds 2 tenants
-npm run local:smoke   # checks the mock, the queues, the schema and row-level security
+npm run local:smoke   # 9 checks: mock, queues, migration, row-level security, roles
 npm run local:down    # stop (data is kept)
 npm run local:reset   # stop and delete all local data
 ```
@@ -74,7 +74,7 @@ npm run local:reset   # stop and delete all local data
 | Azurite blob, queue, table | 127.0.0.1:10000, 10001, 10002 (`UseDevelopmentStorage=true`)              |
 | SQL Server                 | `localhost,1433`, database `nova`, login `nova_app` (passwords in `.env`) |
 
-`local:up` copies `.env.example` to `.env` if it is missing; the values are for local containers only. For the Functions host, copy `api/local.settings.json.example` to `api/local.settings.json`. Setting names are listed in [docs/app-settings.md](docs/app-settings.md).
+`local:up` copies `.env.example` to `.env` if it is missing; the values are for local containers only. For the Functions host, copy `api/local.settings.json.example` to `api/local.settings.json`; if you change values in `.env` (port, database, passwords), change them there too. Setting names are listed in [docs/app-settings.md](docs/app-settings.md).
 
 ### Contract workflow
 

@@ -6,6 +6,12 @@ set -euo pipefail
 SQLCMD=(/opt/mssql-tools18/bin/sqlcmd -C -b -S "${SQL_HOST:-sql}" -U sa -P "${MSSQL_SA_PASSWORD:?}")
 DB="${NOVA_DB:-nova}"
 
+# Values are substituted into SQL text, so allow only safe characters.
+[[ "${DB}" =~ ^[A-Za-z0-9_]+$ ]] || { echo "NOVA_DB may only contain letters, digits and _" >&2; exit 1; }
+for var in NOVA_APP_PASSWORD NOVA_RETENTION_PASSWORD; do
+  [[ "${!var:?$var is not set}" != *"'"* ]] || { echo "$var must not contain a single quote" >&2; exit 1; }
+done
+
 echo "Creating database ${DB} if missing"
 "${SQLCMD[@]}" -Q "IF DB_ID(N'${DB}') IS NULL CREATE DATABASE [${DB}];"
 
@@ -25,11 +31,20 @@ for file in /migrations/[0-9][0-9][0-9][0-9]_*.sql; do
     continue
   fi
   echo "apply ${version}"
-  "${SQLCMD[@]}" -d "${DB}" -i "${file}"
-  "${SQLCMD[@]}" -d "${DB}" -Q "INSERT INTO dbo.schema_migrations (version) VALUES (N'${version}');"
+  # One connection, one transaction: the migration and its version row commit together.
+  # On any error sqlcmd -b exits, the connection closes and SQL Server rolls everything back.
+  tx="$(mktemp)"
+  {
+    printf 'SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\n'
+    cat "${file}"
+    printf "\nGO\nINSERT INTO dbo.schema_migrations (version) VALUES (N'%s');\nCOMMIT TRANSACTION;\nGO\n" "${version}"
+  } >"${tx}"
+  "${SQLCMD[@]}" -d "${DB}" -i "${tx}"
+  rm -f "${tx}"
 done
 
 echo "Local users and seed data"
-"${SQLCMD[@]}" -v NOVA_DB="${DB}" NOVA_APP_PASSWORD="${NOVA_APP_PASSWORD:?}" -i /local-sql/local-users.sql
+"${SQLCMD[@]}" -v NOVA_DB="${DB}" NOVA_APP_PASSWORD="${NOVA_APP_PASSWORD}" \
+  NOVA_RETENTION_PASSWORD="${NOVA_RETENTION_PASSWORD}" -i /local-sql/local-users.sql
 "${SQLCMD[@]}" -v NOVA_DB="${DB}" -i /local-sql/seed.sql
 echo "SQL ready"
