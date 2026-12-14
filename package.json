@@ -18,7 +18,11 @@
     "mock": "prism mock api/openapi.yaml -p 4010",
     "mock:dynamic": "prism mock -d api/openapi.yaml -p 4010",
     "test": "npm run test --workspaces --if-present",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "local:up": "test -f .env || cp .env.example .env; docker compose up -d --wait azurite sql prism && docker compose run --rm azurite-init && docker compose run --rm sql-init",
+    "local:smoke": "bash scripts/local/smoke.sh",
+    "local:down": "docker compose down",
+    "local:reset": "docker compose down -v"
   },
   "devDependencies": {
     "@stoplight/prism-cli": "^5.0.0",

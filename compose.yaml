@@ -1,0 +1,110 @@
+# Local development stack. Start everything with: npm run local:up
+# Dev-only values come from .env (copied from .env.example). Nothing here is used in Azure.
+name: nova
+
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    command: >
+      azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0
+      --location /data --skipApiVersionCheck
+    ports:
+      - "127.0.0.1:10000:10000" # blob
+      - "127.0.0.1:10001:10001" # queue
+      - "127.0.0.1:10002:10002" # table
+    volumes:
+      - azurite-data:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "10001"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  azurite-init:
+    image: node:22-alpine
+    depends_on:
+      azurite:
+        condition: service_healthy
+    environment:
+      AZURITE_QUEUE_ENDPOINT: http://azurite:10001
+      QUEUES: records,records-poison
+    volumes:
+      - ./scripts/local/init-azurite.mjs:/init/init-azurite.mjs:ro
+    command: ["node", "/init/init-azurite.mjs"]
+    restart: "no"
+
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # The image is amd64 only; Docker Desktop on Apple silicon runs it with Rosetta.
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Copy .env.example to .env}
+    ports:
+      - "127.0.0.1:${SQL_PORT:-1433}:1433"
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b -o /dev/null',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  sql-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    depends_on:
+      sql:
+        condition: service_healthy
+    environment:
+      SQL_HOST: sql
+      NOVA_DB: ${NOVA_DB:-nova}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Copy .env.example to .env}
+      NOVA_APP_PASSWORD: ${NOVA_APP_PASSWORD:?Copy .env.example to .env}
+    volumes:
+      - ./infra/sql:/migrations:ro
+      - ./scripts/local/sql:/local-sql:ro
+      - ./scripts/local/migrate.sh:/migrate.sh:ro
+    entrypoint: ["/bin/bash", "/migrate.sh"]
+    restart: "no"
+
+  prism:
+    image: stoplight/prism:5
+    # --multiprocess=false: the 5.x image crashes in cluster mode (isPrimary undefined).
+    command:
+      [
+        "mock",
+        "-h",
+        "0.0.0.0",
+        "-p",
+        "4010",
+        "--multiprocess=false",
+        "/contract/openapi.yaml",
+      ]
+    ports:
+      - "127.0.0.1:4010:4010"
+    volumes:
+      - ./api/openapi.yaml:/contract/openapi.yaml:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:4010/api/v1/health",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  azurite-data:
+  sql-data:
