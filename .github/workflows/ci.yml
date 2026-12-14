@@ -43,6 +43,7 @@ jobs:
   local-stack:
     # Starts the Docker Compose stack and runs the smoke test (queues, schema, RLS).
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
