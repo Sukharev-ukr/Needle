@@ -111,8 +111,10 @@ paths:
         An admin creates a short-lived, single-use setup code and shows it as a QR code.
         The tablet sends the code here and receives a device token (`sub` = device ID,
         `tid` = tenant). The setup code is the credential, so the operation has no bearer
-        token. A used, expired or unknown code always gets the same 401, so the response
-        does not reveal which codes exist.
+        token. A used, expired or unknown code always gets the same 400 with code
+        `invalid_setup_code` (like OAuth 2.0 `invalid_grant`, RFC 6749 section 5.2), so the
+        response does not reveal which codes exist. 401 is not used here because no
+        HTTP authentication scheme applies.
       x-public: true
       security: []
       requestBody:
@@ -135,9 +137,7 @@ paths:
                 token_type: Bearer
                 expires_in: 31536000
         "400":
-          $ref: "#/components/responses/InvalidBody"
-        "401":
-          $ref: "#/components/responses/InvalidSetupCode"
+          $ref: "#/components/responses/InvalidBodyOrSetupCode"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -154,7 +154,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        ES256-signed JWT. Claims: `iss`, `aud`, `sub` (tenant in phase 1, device in
+        ES256-signed JWT (ADR-0012). Claims: `iss`, `aud`, `sub` (tenant in phase 1, device in
         phase 6), `tid` (tenant), `scope`, `exp`, `jti`. The tenant is read from `tid`.
 
   headers:
@@ -170,7 +170,15 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 400
+                  code:
+                    enum:
+                      - invalid_body
           example:
             type: about:blank
             title: Bad Request
@@ -184,14 +192,23 @@ components:
       description: Missing, invalid, expired or revoked token. The tablet stops sending and asks for enrolment.
       headers:
         WWW-Authenticate:
-          description: Bearer challenge (RFC 6750).
+          description: Bearer challenge (RFC 6750). Always sent with a 401 (RFC 9110).
+          required: true
           schema:
             type: string
           example: Bearer error="invalid_token"
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 401
+                  code:
+                    enum:
+                      - invalid_token
           example:
             type: about:blank
             title: Unauthorized
@@ -202,29 +219,56 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 403
+                  code:
+                    enum:
+                      - insufficient_scope
           example:
             type: about:blank
             title: Forbidden
             status: 403
             code: insufficient_scope
-    InvalidSetupCode:
-      description: Unknown, used or expired setup code (same answer for all three).
+    InvalidBodyOrSetupCode:
+      description: |
+        Invalid body (`invalid_body`), or an unknown, used or expired setup code
+        (`invalid_setup_code`, same answer for all three).
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 400
+                  code:
+                    enum:
+                      - invalid_body
+                      - invalid_setup_code
           example:
             type: about:blank
-            title: Unauthorized
-            status: 401
+            title: Bad Request
+            status: 400
             code: invalid_setup_code
     PayloadTooLarge:
       description: Body larger than 4 KB.
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 413
+                  code:
+                    enum:
+                      - body_too_large
           example:
             type: about:blank
             title: Content Too Large
@@ -235,7 +279,15 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 415
+                  code:
+                    enum:
+                      - unsupported_media_type
           example:
             type: about:blank
             title: Unsupported Media Type
@@ -249,21 +301,37 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 429
+                  code:
+                    enum:
+                      - rate_limited
           example:
             type: about:blank
             title: Too Many Requests
             status: 429
             code: rate_limited
     ServiceUnavailable:
-      description: The queue could not be reached. Keep the record and retry with backoff.
+      description: A dependency (queue, Key Vault) is unavailable. Retry after Retry-After with backoff. For POST /records the tablet keeps the record.
       headers:
         Retry-After:
           $ref: "#/components/headers/RetryAfter"
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - type: object
+                properties:
+                  status:
+                    const: 503
+                  code:
+                    enum:
+                      - unavailable
           example:
             type: about:blank
             title: Service Unavailable

@@ -9,7 +9,7 @@ rules:
   nova-operation-4xx:
     description: Every operation documents at least one 4xx response.
     severity: error
-    given: "$.paths[*][get,put,post,patch,delete].responses"
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace].responses"
     then:
       function: schema
       functionOptions:
@@ -23,7 +23,7 @@ rules:
   nova-operation-security:
     description: Every operation has a non-empty security requirement, unless it is marked x-public true.
     severity: error
-    given: "$.paths[*][get,put,post,patch,delete]"
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace]"
     then:
       function: schema
       functionOptions:
@@ -50,9 +50,9 @@ rules:
                   minProperties: 1
 
   nova-error-problem-json:
-    description: 4xx and 5xx responses use application/problem+json (RFC 9457).
+    description: 4xx and 5xx responses use only application/problem+json (RFC 9457), with a code member.
     severity: error
-    given: "$.paths[*][get,put,post,patch,delete].responses[?(@property.match(/^[45]/))]"
+    given: "$.paths[*][get,put,post,patch,delete,head,options,trace].responses[?(@property.match(/^[45]/))]"
     then:
       field: content
       function: schema
@@ -60,3 +60,24 @@ rules:
         schema:
           type: object
           required: ["application/problem+json"]
+          additionalProperties: false
+          properties:
+            application/problem+json:
+              type: object
+              required: [schema]
+              properties:
+                schema:
+                  # the resolved Problem schema, possibly wrapped in allOf
+                  anyOf:
+                    - required: [properties]
+                      properties:
+                        properties:
+                          required: [code]
+                    - required: [allOf]
+                      properties:
+                        allOf:
+                          contains:
+                            required: [properties]
+                            properties:
+                              properties:
+                                required: [code]

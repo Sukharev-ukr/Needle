@@ -15,6 +15,20 @@ paths:
           content:
             application/json:
               schema: { type: object }
+  /head-no-security:
+    head:
+      tags: [t]
+      operationId: headNoSecurity
+      description: x
+      responses:
+        "200": { description: ok }
+        "404":
+          description: missing
+          content:
+            application/problem+json:
+              schema: { type: object, properties: { code: { type: string } } }
+            application/json:
+              schema: { type: object }
   /no-opid:
     get:
       tags: [t]

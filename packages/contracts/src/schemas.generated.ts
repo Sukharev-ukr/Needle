@@ -60,6 +60,61 @@ export const sessionRecordSchema = {
     },
   },
   $defs: {
+    SessionRecord: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "event_id",
+        "age_bracket",
+        "mode",
+        "completed",
+        "duration_s",
+        "app_version",
+        "session_hour",
+      ],
+      properties: {
+        event_id: {
+          type: "string",
+          format: "uuid",
+          description:
+            "Created on the tablet when the record is written to the outbox (not when it is sent).",
+        },
+        age_bracket: {
+          type: "string",
+          enum: ["5-8", "9-12", "13-18"],
+        },
+        mode: {
+          type: "string",
+          enum: ["blow", "tap"],
+        },
+        completed: {
+          type: "boolean",
+        },
+        duration_s: {
+          type: "integer",
+          minimum: 0,
+          maximum: 1800,
+        },
+        rating: {
+          type: "integer",
+          minimum: 1,
+          maximum: 5,
+        },
+        app_version: {
+          type: "string",
+          minLength: 1,
+          maxLength: 16,
+          pattern: "^[0-9A-Za-z.+-]+$",
+        },
+        session_hour: {
+          type: "string",
+          format: "date-time",
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00(\\.000)?Z$",
+          description:
+            "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.",
+        },
+      },
+    },
     EnrollRequest: {
       type: "object",
       additionalProperties: false,
@@ -239,6 +294,18 @@ export const enrollRequestSchema = {
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00(\\.000)?Z$",
           description:
             "UTC, cut to the hour on the tablet at session end (minutes and seconds are 00). `Date.prototype.toISOString()` output with `.000` milliseconds is accepted.",
+        },
+      },
+    },
+    EnrollRequest: {
+      type: "object",
+      additionalProperties: false,
+      required: ["setup_code"],
+      properties: {
+        setup_code: {
+          type: "string",
+          description: "One-time code from the admin's QR code.",
+          pattern: "^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$",
         },
       },
     },

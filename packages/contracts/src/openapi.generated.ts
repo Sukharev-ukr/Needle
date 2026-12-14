@@ -69,8 +69,10 @@ export interface paths {
      *     An admin creates a short-lived, single-use setup code and shows it as a QR code.
      *     The tablet sends the code here and receives a device token (`sub` = device ID,
      *     `tid` = tenant). The setup code is the credential, so the operation has no bearer
-     *     token. A used, expired or unknown code always gets the same 401, so the response
-     *     does not reveal which codes exist.
+     *     token. A used, expired or unknown code always gets the same 400 with code
+     *     `invalid_setup_code` (like OAuth 2.0 `invalid_grant`, RFC 6749 section 5.2), so the
+     *     response does not reveal which codes exist. 401 is not used here because no
+     *     HTTP authentication scheme applies.
      */
     post: operations["enrollDevice"];
     delete?: never;
@@ -174,17 +176,22 @@ export interface components {
          *       ]
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 400;
+          /** @enum {unknown} */
+          code?: "invalid_body";
+        };
       };
     };
     /** @description Missing, invalid, expired or revoked token. The tablet stops sending and asks for enrolment. */
     Unauthorized: {
       headers: {
         /**
-         * @description Bearer challenge (RFC 6750).
+         * @description Bearer challenge (RFC 6750). Always sent with a 401 (RFC 9110).
          * @example Bearer error="invalid_token"
          */
-        "WWW-Authenticate"?: string;
+        "WWW-Authenticate": string;
         [name: string]: unknown;
       };
       content: {
@@ -196,7 +203,12 @@ export interface components {
          *       "code": "invalid_token"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 401;
+          /** @enum {unknown} */
+          code?: "invalid_token";
+        };
       };
     };
     /** @description Valid token without the required scope. */
@@ -213,11 +225,19 @@ export interface components {
          *       "code": "insufficient_scope"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 403;
+          /** @enum {unknown} */
+          code?: "insufficient_scope";
+        };
       };
     };
-    /** @description Unknown, used or expired setup code (same answer for all three). */
-    InvalidSetupCode: {
+    /**
+     * @description Invalid body (`invalid_body`), or an unknown, used or expired setup code
+     *     (`invalid_setup_code`, same answer for all three).
+     */
+    InvalidBodyOrSetupCode: {
       headers: {
         [name: string]: unknown;
       };
@@ -225,12 +245,17 @@ export interface components {
         /**
          * @example {
          *       "type": "about:blank",
-         *       "title": "Unauthorized",
-         *       "status": 401,
+         *       "title": "Bad Request",
+         *       "status": 400,
          *       "code": "invalid_setup_code"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 400;
+          /** @enum {unknown} */
+          code?: "invalid_body" | "invalid_setup_code";
+        };
       };
     };
     /** @description Body larger than 4 KB. */
@@ -247,7 +272,12 @@ export interface components {
          *       "code": "body_too_large"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 413;
+          /** @enum {unknown} */
+          code?: "body_too_large";
+        };
       };
     };
     /** @description Content-Type is not application/json. */
@@ -264,7 +294,12 @@ export interface components {
          *       "code": "unsupported_media_type"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 415;
+          /** @enum {unknown} */
+          code?: "unsupported_media_type";
+        };
       };
     };
     /** @description Too many requests. Retry after the given number of seconds. */
@@ -282,10 +317,15 @@ export interface components {
          *       "code": "rate_limited"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 429;
+          /** @enum {unknown} */
+          code?: "rate_limited";
+        };
       };
     };
-    /** @description The queue could not be reached. Keep the record and retry with backoff. */
+    /** @description A dependency (queue, Key Vault) is unavailable. Retry after Retry-After with backoff. For POST /records the tablet keeps the record. */
     ServiceUnavailable: {
       headers: {
         "Retry-After": components["headers"]["RetryAfter"];
@@ -300,7 +340,12 @@ export interface components {
          *       "code": "unavailable"
          *     }
          */
-        "application/problem+json": components["schemas"]["Problem"];
+        "application/problem+json": components["schemas"]["Problem"] & {
+          /** @constant */
+          status?: 503;
+          /** @enum {unknown} */
+          code?: "unavailable";
+        };
       };
     };
   };
@@ -405,8 +450,7 @@ export interface operations {
           "application/json": components["schemas"]["EnrollResponse"];
         };
       };
-      400: components["responses"]["InvalidBody"];
-      401: components["responses"]["InvalidSetupCode"];
+      400: components["responses"]["InvalidBodyOrSetupCode"];
       413: components["responses"]["PayloadTooLarge"];
       415: components["responses"]["UnsupportedMediaType"];
       429: components["responses"]["TooManyRequests"];

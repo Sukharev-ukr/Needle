@@ -30,7 +30,7 @@ Research question: how can NOVA be built as a scalable and secure cloud solution
 
 ## Getting started
 
-Requires Node 22 or newer.
+Requires Node 22.12 or newer (Vitest 5). `npm install` also builds `packages/contracts`.
 
 ```bash
 npm install

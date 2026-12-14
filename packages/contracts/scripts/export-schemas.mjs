@@ -37,12 +37,13 @@ const lines = [
   "",
 ];
 for (const name of exported) {
-  const { [name]: self, ...others } = defs;
+  // Keep every component in $defs (including this one), so self-references and
+  // cycles through other components still resolve.
   const schema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: `https://nova.local/schemas/${name}.json`,
-    ...self,
-    $defs: others,
+    ...defs[name],
+    $defs: defs,
   };
   lines.push(
     `export const ${name[0].toLowerCase()}${name.slice(1)}Schema = ${JSON.stringify(schema, null, 2)} as const;`,

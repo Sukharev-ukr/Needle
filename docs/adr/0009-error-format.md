@@ -16,7 +16,7 @@ The first contract used a custom error body `{ error, detail }`. The tablet outb
 
 ## Decision
 
-Option 2. Every 4xx and 5xx response is `application/problem+json` with `type`, `title`, `status` and a stable `code` from a closed enum (`invalid_body`, `invalid_token`, ...). 400 responses may add `errors[]` with a JSON Pointer per problem, and never echo submitted values. A Spectral rule (`nova-error-problem-json`) fails CI if a 4xx/5xx response uses another media type.
+Option 2. Every 4xx and 5xx response is `application/problem+json` with `type`, `title`, `status` and a stable `code` from a closed enum (`invalid_body`, `invalid_token`, ...). 400 responses may add `errors[]` with a JSON Pointer per problem, and never echo submitted values. Each response pins its `status` and allowed `code` values in the schema, so a 503 body cannot carry `invalid_token`. A Spectral rule (`nova-error-problem-json`) fails CI if a 4xx/5xx response uses another media type or lacks `code`. A bad setup code on `/devices/enroll` is a 400 `invalid_setup_code` (like OAuth 2.0 `invalid_grant`), because a 401 must carry an HTTP authentication challenge and none applies there.
 
 ## Consequences
 

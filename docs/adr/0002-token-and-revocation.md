@@ -1,6 +1,6 @@
 # ADR-0002: Token format and lost-tablet revocation
 
-- Status: accepted
+- Status: accepted; token format (algorithm, claims, enrolment route) superseded by ADR-0012
 - Date: 2026-11-24
 - Deciders: team
 
