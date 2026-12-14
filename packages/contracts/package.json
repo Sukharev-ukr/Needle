@@ -1,0 +1,31 @@
+{
+  "name": "@nova/contracts",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Types and JSON Schemas generated from api/openapi.yaml. Do not edit src/*.generated.ts by hand.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "gen": "openapi-typescript ../../api/openapi.yaml -o src/openapi.generated.ts && node scripts/export-schemas.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "openapi-typescript": "^7.13.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}
