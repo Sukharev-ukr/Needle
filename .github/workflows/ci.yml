@@ -22,11 +22,20 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Lint OpenAPI contract
+      - name: Lint OpenAPI contract (Spectral, fails on warnings)
         run: npm run lint:api
+
+      - name: Spectral ruleset self-test
+        run: npm run lint:api:selftest
+
+      - name: Contract drift (generated types and schemas must be committed)
+        run: npm run check:drift
 
       - name: Check formatting
         run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Tests
         run: npm test
