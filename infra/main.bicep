@@ -43,6 +43,9 @@ param budgetEmails array
 @description('First day of the month the budget starts (yyyy-MM-01).')
 param budgetStartDate string
 
+@description('Web addresses allowed to call the API from a browser (CORS), e.g. the GitHub Pages site.')
+param allowedOrigins array = []
+
 // ---------- Names ----------
 
 var suffix = take(uniqueString(resourceGroup().id), 6) // stable, unique per group
@@ -234,6 +237,128 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
   }
 }
 
+// ---------- API: Function App on Flex Consumption ----------
+
+var functionAppName = 'func-${prefix}-${env}-${suffix}'
+var planName = 'asp-${prefix}-${env}'
+
+resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
+  name: planName
+  location: location
+  tags: tags
+  kind: 'functionapp'
+  sku: {
+    tier: 'FlexConsumption'
+    name: 'FC1'
+  }
+  properties: {
+    reserved: true // Linux
+  }
+}
+
+resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
+  name: functionAppName
+  location: location
+  tags: tags
+  kind: 'functionapp,linux'
+  identity: {
+    type: 'SystemAssigned' // the app's own identity, used instead of passwords
+  }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    functionAppConfig: {
+      deployment: {
+        storage: {
+          type: 'blobContainer'
+          value: '${storage.properties.primaryEndpoints.blob}${deployContainer.name}'
+          authentication: {
+            type: 'SystemAssignedIdentity'
+          }
+        }
+      }
+      scaleAndConcurrency: {
+        maximumInstanceCount: 100 // upper limit for scaling out
+        instanceMemoryMB: 2048
+      }
+      runtime: {
+        name: 'node'
+        version: '22'
+      }
+    }
+    siteConfig: {
+      minTlsVersion: '1.2'
+      cors: {
+        allowedOrigins: allowedOrigins
+      }
+      appSettings: [
+        // Functions' own storage, reached with the managed identity (no keys)
+        { name: 'AzureWebJobsStorage__accountName', value: storage.name }
+        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
+        // Values our code reads
+        { name: 'RECORDS_QUEUE_NAME', value: recordsQueue.name }
+        { name: 'SQL_SERVER', value: sqlServer.properties.fullyQualifiedDomainName }
+        { name: 'SQL_DATABASE', value: sqlDb.name }
+        // Read from Key Vault at start-up; the secret itself never sits in the settings
+        { name: 'JWT_SIGNING_KEY', value: '@Microsoft.KeyVault(VaultName=${keyVault.name};SecretName=jwt-signing-key)' }
+      ]
+    }
+  }
+}
+
+// ---------- Permissions for the Function App's identity ----------
+
+var roles = {
+  storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+  storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
+  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  keyVaultSecretsOfficer: 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
+}
+
+// Deployment package + Functions' internal storage
+resource funcBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, functionApp.id, roles.storageBlobDataOwner)
+  scope: storage
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataOwner)
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Ingest sends to the queue, Processor reads from it
+resource funcQueueRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, functionApp.id, roles.storageQueueDataContributor)
+  scope: storage
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageQueueDataContributor)
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Read the JWT signing key
+resource funcKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyVault.id, functionApp.id, roles.keyVaultSecretsUser)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// You (the admin) may create and change secrets in the vault
+resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyVault.id, sqlAdminObjectId, roles.keyVaultSecretsOfficer)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsOfficer)
+    principalId: sqlAdminObjectId
+    principalType: sqlAdminPrincipalType
+  }
+}
+
 // ---------- Outputs (used by part 2 and by scripts) ----------
 
 output storageAccountName string = storage.name
@@ -242,3 +367,5 @@ output keyVaultUri string = keyVault.properties.vaultUri
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
 output sqlServerFqdn string = sqlServer.properties.fullyQualifiedDomainName
 output sqlDatabaseName string = sqlDb.name
+output functionAppName string = functionApp.name
+output apiBaseUrl string = 'https://${functionApp.properties.defaultHostName}'
