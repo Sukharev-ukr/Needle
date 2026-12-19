@@ -9,3 +9,6 @@ local.settings.json
 tests/k6/results/*.json
 .DS_Store
 infra/*.json
+
+# Local dev token keys (scripts/local/dev-token.mjs)
+.local/

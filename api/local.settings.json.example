@@ -13,8 +13,9 @@
     "TENANCY": "shared",
     "JWT_ISSUER": "https://nova.local",
     "JWT_AUDIENCE": "nova-ingest",
-    "KEY_VAULT_URI": "",
-    "JWT_KEY_NAME": "token-signing",
+    "TOKEN_KEY_ID": "",
+    "TOKEN_LOCAL_PUBLIC_JWK": "<from npm run local:token>",
+    "TOKEN_LOCAL_PRIVATE_JWK": "<from npm run local:token>",
     "RETENTION_SQL_USER": "nova_retention_app",
     "RETENTION_SQL_PASSWORD": "Local-Retention-Only-1"
   },
