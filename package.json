@@ -22,7 +22,8 @@
     "local:up": "test -f .env || cp .env.example .env; docker compose up -d --wait --wait-timeout 600 azurite sql prism && docker compose run --rm azurite-init && docker compose run --rm sql-init",
     "local:smoke": "bash scripts/local/smoke.sh",
     "local:down": "docker compose down",
-    "local:reset": "docker compose down -v"
+    "local:reset": "docker compose down -v",
+    "local:token": "node scripts/local/dev-token.mjs"
   },
   "devDependencies": {
     "@stoplight/prism-cli": "^5.0.0",
@@ -33,5 +34,8 @@
   },
   "workspaces": [
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "semver": "^7.8.6"
+  }
 }

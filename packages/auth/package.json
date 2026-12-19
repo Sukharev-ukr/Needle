@@ -1,0 +1,32 @@
+{
+  "name": "@nova/auth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ES256 JWT issue and verify for NOVA (ADR-0012). Signing key in Azure Key Vault; local keys for development.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@azure/core-auth": "^1.11.0",
+    "@azure/identity": "^4.14.1",
+    "@azure/keyvault-keys": "^4.11.0",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

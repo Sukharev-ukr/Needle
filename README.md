@@ -15,18 +15,20 @@ Research question: how can NOVA be built as a scalable and secure cloud solution
 
 ## Structure
 
-| Folder                | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `app/`                | PWA: outbox module, service worker, manifest (Vite)                                    |
-| `api/`                | Azure Functions (Ingest, Processor, enrol, retention) and `openapi.yaml`               |
-| `packages/contracts/` | Types and JSON Schemas generated from `api/openapi.yaml` (do not edit generated files) |
-| `infra/`              | Bicep templates; `infra/sql/` holds numbered SQL migrations                            |
-| `scripts/`            | onboard-tenant, revoke-device, replay-poison, teardown                                 |
-| `tests/k6/`           | Load tests (ramp, reconnect burst)                                                     |
-| `tests/e2e/`          | Playwright tests (offline, update, outbox flush)                                       |
-| `docs/adr/`           | One architecture decision per file (copy `template.md`)                                |
-| `docs/architecture/`  | C4 model (Structurizr) and diagram changelog                                           |
-| `.github/workflows/`  | CI and deploy pipelines                                                                |
+| Folder                 | Purpose                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `app/`                 | PWA: outbox module, service worker, manifest (Vite)                                    |
+| `api/`                 | Azure Functions (Ingest, Processor, enrol, retention) and `openapi.yaml`               |
+| `packages/contracts/`  | Types and JSON Schemas generated from `api/openapi.yaml` (do not edit generated files) |
+| `packages/auth/`       | ES256 token issue and verify, Key Vault or local keys (ADR-0012)                       |
+| `packages/http-guard/` | Request guard: token, content type, 4 KB limit, schema, RFC 9457 errors                |
+| `infra/`               | Bicep templates; `infra/sql/` holds numbered SQL migrations                            |
+| `scripts/`             | onboard-tenant, revoke-device, replay-poison, teardown                                 |
+| `tests/k6/`            | Load tests (ramp, reconnect burst)                                                     |
+| `tests/e2e/`           | Playwright tests (offline, update, outbox flush)                                       |
+| `docs/adr/`            | One architecture decision per file (copy `template.md`)                                |
+| `docs/architecture/`   | C4 model (Structurizr) and diagram changelog                                           |
+| `.github/workflows/`   | CI and deploy pipelines                                                                |
 
 ## Getting started
 
@@ -84,6 +86,37 @@ npm run local:reset   # stop and delete all local data
 
 ```ts
 import { sessionRecordSchema, type SessionRecord } from "@nova/contracts";
+```
+
+### Protecting an endpoint (Ingest)
+
+`@nova/http-guard` checks, in this order: bearer token (ES256, scope), `Content-Type: application/json`, body at most 4096 bytes, JSON parse, schema. It answers 401/403/415/413/400/503 as problem+json (RFC 9457) with the codes from the contract, and never echoes submitted values.
+
+```ts
+import { app } from "@azure/functions";
+import { createVerifier, tokenSettingsFromEnv } from "@nova/auth";
+import { createRecordsGuard } from "@nova/http-guard";
+import { withGuard } from "@nova/http-guard/functions";
+
+const guard = createRecordsGuard(createVerifier(tokenSettingsFromEnv()));
+
+app.http("records", {
+  methods: ["POST"],
+  route: "v1/records",
+  authLevel: "anonymous", // the guard does auth
+  handler: withGuard(guard, async ({ body, auth }, context) => {
+    // body: SessionRecord (schema-valid); auth.tenantId: from the verified token only
+    // ...send { tenant_id: auth.tenantId, ...body } to the queue
+    return { status: 202 };
+  }),
+});
+```
+
+For local testing, `npm run local:token` creates a key pair in `.local/` (git-ignored), prints the `TOKEN_LOCAL_*` values for `api/local.settings.json` and a token for seed tenant `11111111-…`:
+
+```bash
+TOKEN=$(npm run -s local:token -- --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).token))')
+curl -i -X POST http://localhost:7071/api/v1/records -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @record.json
 ```
 
 ## Working agreement

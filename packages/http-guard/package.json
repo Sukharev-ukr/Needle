@@ -1,0 +1,46 @@
+{
+  "name": "@nova/http-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Request guard for NOVA HTTP endpoints: bearer token, content type, size limit, JSON Schema validation, RFC 9457 errors.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./functions": {
+      "types": "./dist/functions.d.ts",
+      "default": "./dist/functions.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nova/auth": "*",
+    "@nova/contracts": "*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "peerDependencies": {
+    "@azure/functions": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@azure/functions": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@azure/functions": "^4.17.1",
+    "jose": "^6.3.1",
+    "vitest": "^5.1.2"
+  }
+}
