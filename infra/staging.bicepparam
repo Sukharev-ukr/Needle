@@ -15,3 +15,6 @@ param budgetEmails = [
   '713385@student.inholland.nl'
 ]
 param budgetStartDate = '2026-12-01'
+param allowedOrigins = [
+  'https://sukharev-ukr.github.io'
+]
