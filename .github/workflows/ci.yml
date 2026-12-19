@@ -40,6 +40,27 @@ jobs:
       - name: Tests
         run: npm test
 
+  local-stack:
+    # Starts the Docker Compose stack and runs the smoke test (queues, schema, RLS).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start local stack
+        run: npm run local:up
+
+      - name: Smoke test
+        run: npm run local:smoke
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
   bicep-what-if:
     needs: checks
     runs-on: ubuntu-latest
