@@ -146,6 +146,20 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   }
 }
 
+// Token signing key (ADR-0012): EC P-256, the private key never leaves Key Vault
+resource tokenKey 'Microsoft.KeyVault/vaults/keys@2023-07-01' = {
+  parent: keyVault
+  name: 'token-signing'
+  properties: {
+    kty: 'EC'
+    curveName: 'P-256'
+    keyOps: [
+      'sign'
+      'verify'
+    ]
+  }
+}
+
 // ---------- Azure SQL (serverless, Entra-only login, no passwords) ----------
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
@@ -300,7 +314,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'SQL_SERVER', value: sqlServer.properties.fullyQualifiedDomainName }
         { name: 'SQL_DATABASE', value: sqlDb.name }
         // Read from Key Vault at start-up; the secret itself never sits in the settings
-        { name: 'JWT_SIGNING_KEY', value: '@Microsoft.KeyVault(VaultName=${keyVault.name};SecretName=jwt-signing-key)' }
+        { name: 'TOKEN_KEY_ID', value: tokenKey.properties.keyUri } // ADR-0012: sign/verify with Key Vault
+        { name: 'TOKEN_KEY_VAULT_URI', value: keyVault.properties.vaultUri }
       ]
     }
   }
@@ -313,6 +328,7 @@ var roles = {
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
   keyVaultSecretsOfficer: 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
+  keyVaultCryptoUser: '12338af0-0e69-4776-bea7-57ae8d297424'
 }
 
 // Deployment package + Functions' internal storage
@@ -337,12 +353,12 @@ resource funcQueueRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-// Read the JWT signing key
+// Sign (enrolment) and read the public key (verification) - ADR-0012
 resource funcKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(keyVault.id, functionApp.id, roles.keyVaultSecretsUser)
+  name: guid(keyVault.id, functionApp.id, roles.keyVaultCryptoUser)
   scope: keyVault
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultCryptoUser)
     principalId: functionApp.identity.principalId
     principalType: 'ServicePrincipal'
   }
